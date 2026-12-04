@@ -13,6 +13,46 @@ export function feedIdFromYaml(text) {
   return match[1];
 }
 
+export function defaultFromYaml(text) {
+  const match = String(text).match(/^default:\s*(ban|pick)\s*$/m);
+  if (!match) fail("default");
+  return match[1];
+}
+
+export function readHits(text) {
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    fail("hits json");
+  }
+  if (!Array.isArray(payload)) fail("hits array");
+  const hits = [];
+  for (const item of payload) {
+    if (!item || typeof item !== "object") continue;
+    const id = item.id == null ? "" : String(item.id).trim();
+    const hit = item.hit === 1 || item.hit === "1" ? 1 : item.hit === 0 || item.hit === "0" ? 0 : null;
+    if (!id || hit === null) continue;
+    hits.push({ id, hit });
+  }
+  return hits;
+}
+
+export function idsToMark(mode, hits) {
+  if (mode !== "ban" && mode !== "pick") fail("default");
+  const seen = new Map();
+  for (const item of hits) {
+    if (!seen.has(item.id)) seen.set(item.id, item.hit);
+    else if (seen.get(item.id) !== item.hit) seen.set(item.id, null);
+  }
+  const ids = [];
+  for (const [id, hit] of seen) {
+    if (mode === "ban" && hit === 0) ids.push(id);
+    if (mode === "pick" && hit === 1) ids.push(id);
+  }
+  return ids;
+}
+
 export function readIds(text) {
   let payload;
   try {
@@ -148,18 +188,19 @@ async function main() {
   const command = process.argv[2];
   const yamlPath = process.argv[3];
   if ((command !== "list" && command !== "mark") || !yamlPath) {
-    fail("usage: node scripts/clean.mjs list|mark <yaml> [ids.json]");
+    fail("usage: node scripts/clean.mjs list|mark <yaml> [hits.json]");
   }
-  const feedId = feedIdFromYaml(readFileSync(yamlPath, "utf8"));
+  const yaml = readFileSync(yamlPath, "utf8");
+  const feedId = feedIdFromYaml(yaml);
   const api = loadApi();
   if (command === "list") {
     const entries = await pullUnread((cursor) => fetchPage(api, feedId, cursor));
     process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
     return;
   }
-  const idsPath = process.argv[4];
-  if (!idsPath) fail("usage: node scripts/clean.mjs mark <yaml> <ids.json>");
-  const ids = readIds(readFileSync(idsPath, "utf8"));
+  const hitsPath = process.argv[4];
+  if (!hitsPath) fail("usage: node scripts/clean.mjs mark <yaml> <hits.json>");
+  const ids = idsToMark(defaultFromYaml(yaml), readHits(readFileSync(hitsPath, "utf8")));
   const before = (await pullUnread((cursor) => fetchPage(api, feedId, cursor))).length;
   for (let index = 0; index < ids.length; index += markSize) {
     await markChunk(api, ids.slice(index, index + markSize));
