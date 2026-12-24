@@ -12,7 +12,8 @@ skills/
 ├── folo-mark-noise/        按频道规范标记低价值 RSS
 ├── generator-docs/         按文档类型写技术文档
 ├── wraped-archify/         封装archify技能
-└── query-work-1/           查询众言工作记录
+├── query-work-1/           查询众言工作记录
+└── env-overview/           按当前环境给出一览表
 ```
 
 ## 新增技能
